@@ -1,0 +1,106 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Attendance DApp (Demo)</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; max-width: 700px; margin: auto; }
+    label, button { display:block; margin-top:10px; }
+    input[type=text] { width:100%; padding:8px; }
+    .row { display:flex; gap:8px; margin-top:10px; }
+    .small { font-size:0.9em; color:#555; }
+  </style>
+</head>
+<body>
+  <h2>Simple Attendance DApp (Demo)</h2>
+  <p class="small">Connect your wallet (MetaMask) to the currently selected network and use the contract deployed address from the deploy script.</p>
+
+  <div>
+    <label>Contract address:
+      <input id="contractAddr" type="text" placeholder="0x... (paste deployed address here)">
+    </label>
+
+    <label>Date string (e.g., 2025-09-27):
+      <input id="date" type="text" placeholder="YYYY-MM-DD">
+    </label>
+
+    <div class="row">
+      <button id="connectBtn">Connect Wallet</button>
+      <button id="markBtn">Mark Attendance</button>
+      <button id="checkBtn">Check My Mark</button>
+      <button id="countBtn">Get Count</button>
+    </div>
+
+    <pre id="out" style="background:#f6f6f6;padding:10px;margin-top:12px;"></pre>
+  </div>
+
+  <script type="module">
+    import { ethers } from "https://cdn.jsdelivr.net/npm/ethers@6.9.2/dist/ethers.esm.min.js";
+
+    const connectBtn = document.getElementById('connectBtn');
+    const markBtn = document.getElementById('markBtn');
+    const checkBtn = document.getElementById('checkBtn');
+    const countBtn = document.getElementById('countBtn');
+    const out = document.getElementById('out');
+
+    let provider, signer;
+
+    connectBtn.onclick = async () => {
+      if (!window.ethereum) return alert('Install MetaMask');
+      await window.ethereum.request({ method: 'eth_requestAccounts' });
+      provider = new ethers.BrowserProvider(window.ethereum);
+      signer = await provider.getSigner();
+      out.textContent = 'Connected: ' + await signer.getAddress();
+    };
+
+    function getContract() {
+      const addr = document.getElementById('contractAddr').value.trim();
+      if (!addr) throw new Error('Enter contract address');
+      const abi = [
+        "function mark(string calldata date) external",
+        "function hasMarked(string calldata date, address who) external view returns (bool)",
+        "function count(string calldata date) external view returns (uint256)",
+        "function attendeeAt(string calldata date, uint256 index) external view returns (address)"
+      ];
+      return new ethers.Contract(addr, abi, signer || provider);
+    }
+
+    markBtn.onclick = async () => {
+      try {
+        const c = getContract();
+        const date = document.getElementById('date').value.trim();
+        const tx = await c.connect(signer).mark(date);
+        out.textContent = 'Sent tx: ' + tx.hash + '\nAwaiting confirmation...';
+        await tx.wait();
+        out.textContent += '\nMarked for ' + date;
+      } catch (e) {
+        out.textContent = e.message || String(e);
+      }
+    };
+
+    checkBtn.onclick = async () => {
+      try {
+        const c = getContract();
+        const date = document.getElementById('date').value.trim();
+        const addr = await signer.getAddress();
+        const ok = await c.hasMarked(date, addr);
+        out.textContent = addr + ' marked on ' + date + '? ' + ok;
+      } catch (e) {
+        out.textContent = e.message || String(e);
+      }
+    };
+
+    countBtn.onclick = async () => {
+      try {
+        const c = getContract();
+        const date = document.getElementById('date').value.trim();
+        const n = await c.count(date);
+        out.textContent = 'Count for ' + date + ': ' + n;
+      } catch (e) {
+        out.textContent = e.message || String(e);
+      }
+    };
+  </script>
+</body>
+</html>
